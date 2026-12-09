@@ -12,7 +12,8 @@ A hands-on portfolio of Okta Identity and Access Management (IAM) projects, demo
 okta-iam-portfolio/
 ├── projects/
 │   ├── project-01-lifecycle-automation/    # JML automation & access governance
-│   └── project-02-sso-mfa-scim/           # SSO, MFA & SCIM provisioning
+│   ├── project-02-sso-mfa-scim/           # SSO, MFA & SCIM provisioning
+│   └── project-03-secure-it-ticket-assistant/  # AI agent access control & Workflows reminders
 ├── labs/                                   # Standalone lab exercises
 └── assets/                                 # Diagrams, supporting files
 ```
@@ -25,6 +26,7 @@ okta-iam-portfolio/
 |---|---------|-------------|
 | 01 | [IAM Lifecycle Automation & Access Governance](projects/project-01-lifecycle-automation/) | Okta Workflows, JML, RBAC, OIG Access Reviews |
 | 02 | [Enterprise SSO, MFA & SCIM Provisioning](projects/project-02-sso-mfa-scim/) | SAML/OIDC, Adaptive MFA, SCIM, Sign-On Policies |
+| 03 | [Secure IT Ticket and Access Request Assistant](projects/project-03-secure-it-ticket-assistant/) | Okta for AI Agents, Cross App Access (XAA), OAuth 2.0, Okta Workflows |
 
 ---
 
