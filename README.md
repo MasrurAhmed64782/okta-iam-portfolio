@@ -13,10 +13,10 @@ okta-iam-portfolio/
 ├── projects/
 │   ├── project-01-lifecycle-automation/    # JML automation & access governance
 │   ├── project-02-sso-mfa-scim/           # SSO, MFA & SCIM provisioning
-│   └── project-03-secure-it-ticket-assistant/  # AI agent access control & Workflows reminders
+│   ├── project-03-secure-it-ticket-assistant/  # AI agent access control & Workflows reminders
+│   └── project-04-access-removal-verifier/     # Access removal verification across Okta & Entra ID
 ├── labs/                                   # Standalone lab exercises
-└── assets/                                 # Diagrams, supporting files
-```
+└── assets/                                 # Diagrams, supporting files```
 
 ---
 
