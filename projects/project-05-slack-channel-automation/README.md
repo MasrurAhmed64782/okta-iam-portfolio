@@ -1,27 +1,26 @@
-# Slack Channel Automation | Okta Workflows & Slack
+# Slack Channel & Ticket Alert Automation | Okta Workflows, Jira, Python & Slack
 
-![Platform](https://img.shields.io/badge/Platform-Okta-blue) ![Automation](https://img.shields.io/badge/Automation-Okta%20Workflows-orange) ![Slack](https://img.shields.io/badge/Integration-Slack-4A154B) ![Status](https://img.shields.io/badge/Status-Proof%20of%20Concept%20Complete-success)
+![Platform](https://img.shields.io/badge/Platform-Okta-blue) ![Automation](https://img.shields.io/badge/Automation-Okta%20Workflows-orange) ![Slack](https://img.shields.io/badge/Integration-Slack-4A154B) ![Jira](https://img.shields.io/badge/Integration-Jira-0052CC) ![Python](https://img.shields.io/badge/Code-Python-3776AB) ![Status](https://img.shields.io/badge/Status-Proof%20of%20Concept%20Complete-success)
 
 ## Overview
 
-I built two Okta Workflows that keep Slack channel membership in line with Okta group membership.
+This proof of concept puts the right people in the right Slack channel, then sends that channel only the tickets that need attention now.
 
-- **Add flow:** when a user is added to an Okta group that starts with `slack-`, the flow adds them to the matching Slack channel. If the channel doesn't exist, the flow creates it first.
-- **Remove flow:** when a user is removed from that Okta group, the flow removes them from the matching channel.
+- **Channel access:** two Okta Workflows add and remove employees from Slack channels based on Okta group membership. A missing channel is created automatically.
+- **Urgent ticket alerts:** when a High or Highest priority ticket is created in Jira, a Python service posts it to the `it-support` channel. Lower priority tickets stay in Jira.
+- **Request form:** employees report an urgent issue from a form in Slack, built with Slack Workflow Builder. The form creates the Jira ticket, and the alert follows.
 
-I tested both flows end to end, then tested what happens when something goes wrong.
+I tested each part from end to end, including what happens when something goes wrong.
 
 ---
 
 ## Business Problem
 
-When Slack channels are managed by hand, an admin has to create the channel, find the right employees and add them one at a time. That causes three problems:
+**Channel access is manual.** An admin creates the channel, finds the right employees and adds them one at a time. New hires wait, channel names drift, and employees keep access after they change teams.
 
-- **New hires wait** for access to the channels they need
-- **Channel names and membership drift**, because each admin may do it differently
-- **Employees keep access** after they change teams, because removal is easy to forget
+**Urgent tickets are easy to miss.** A ticket sits in the queue until a technician opens Jira. Sending every ticket to Slack doesn't fix that, because a busy channel gets ignored.
 
-This is a proof of concept built on one assumption: Okta groups already show who belongs to which team, so they can drive Slack channel membership too.
+This project assumes that Okta groups already show who belongs to which team, and that Jira priority shows which tickets can't wait.
 
 ---
 
@@ -29,27 +28,30 @@ This is a proof of concept built on one assumption: Okta groups already show who
 
 | Component | Role |
 |---|---|
-| **Okta groups** | `slack-eng-team`, `slack-sales-team` and `slack-marketing-team` decide who belongs in each channel |
-| **Okta Workflows** | Two event-driven flows, one for adding and one for removing |
-| **Slack workspace** | A free test workspace with public channels |
-| **Primary email** | Matches the same person in Okta and Slack |
+| **Okta groups** | Groups that start with `slack-` decide who belongs in each channel |
+| **Okta Workflows** | One flow adds employees to channels and one removes them |
+| **Slack Workflow Builder** | The form employees use to report an urgent issue |
+| **Jira** | Holds every ticket and sends new ones to the Python service through a webhook |
+| **Python service** | Confirms the ticket came from Jira, checks the priority and posts the alert |
+| **Slack** | Where employees ask for help and IT sees urgent tickets |
 
 ```
-Add flow
-  User added to Okta group
-    → Does the group name start with slack- ?   No → stop
-    → Remove the prefix to get the channel name
-    → Get the user's primary email from Okta
-    → Find the same user in Slack
+Channel access
+  User added to an Okta group that starts with slack-
+    → Find the same user in Slack by primary email
     → Does the channel exist?
          No  → create the channel → add the user
          Yes → add the user
 
-Remove flow
-  User removed from Okta group
-    → Same group check and user lookup
-    → Does the channel exist?   No → stop
+  User removed from the group
     → Remove the user from the channel
+
+Urgent tickets
+  Employee fills in the Slack form, or a ticket is created in Jira
+    → Jira sends the new ticket to the Python service
+    → Is the signature valid?            No → reject (401)
+    → Is the priority High or Highest?   No → no alert
+    → Post the alert to it-support
 ```
 
 ---
@@ -58,7 +60,7 @@ Remove flow
 
 ### 1. Group Naming That Controls Scope
 
-Only groups that start with `slack-` are processed. The rest of the group name is the channel name, so `slack-eng-team` maps to `eng-team`.
+Only groups that start with `slack-` are processed. The rest of the group name is the channel name, so `slack-it-support` maps to `it-support`.
 
 > **Key concept:** The prefix is a safety control. Every group change in Okta can trigger the flow, but only the groups meant for Slack get past the first check.
 
@@ -68,7 +70,7 @@ Only groups that start with `slack-` are processed. The rest of the group name i
 |---|---|
 | **Okta · User Added to Group** | Starts the flow |
 | **Text · Find** | Finds the position of `slack-` in the group name |
-| **Branching · Continue If** | Continues only when the position is 0, which means the name starts with `slack-` |
+| **Branching · Continue If** | Continues only when the name starts with `slack-` |
 | **Text · Replace** | Removes the prefix to get the channel name |
 | **Okta · Read User** | Gets the user's primary email |
 | **Slack · Read User** | Finds the Slack user by email |
@@ -77,22 +79,27 @@ Only groups that start with `slack-` are processed. The rest of the group name i
 | **Slack · Create Channel** | Runs only when the channel is missing |
 | **Slack · Invite User to Channel** | Adds the user, in either branch |
 
-> **Key concept:** Slack returns a blank Channel ID when no channel matches. I tested that before building the If/Else, so the flow relies on behavior I confirmed.
-
 ### 3. Remove User from Slack Channel on Okta Group Removal
 
 The remove flow reuses the same checks and lookups with a different trigger. It never creates a channel. If the channel isn't found, it stops with the message `Slack channel not found. Nothing to remove.`
 
-### 4. Failure Testing
+### 4. Jira to Slack Alerts
 
-I looked at two failures, one planned and one I found along the way:
+The code is in [`jira-alerts/`](jira-alerts/).
 
-| Situation | Result | What it means |
-|---|---|---|
-| User has no Slack account | Flow stops at the Slack lookup with `users_not_found` | Nothing changes in Slack, and the execution history shows why |
-| Okta profile has another person's email | Flow matched the wrong Slack account and stopped with `cant_invite_self` | The flow is only as accurate as the email in Okta |
+| File | Purpose |
+|---|---|
+| `app.py` | Receives the ticket from Jira and checks the signature |
+| `ticket_rules.py` | Decides which tickets need an alert and writes the message |
+| `slack_sender.py` | Posts the message to Slack |
 
-The second one was not planned. A test user's profile had my own email as the primary email, so the flow found my Slack account instead. Slack blocked it because an account can't invite itself. With a different email, the wrong person could have been added.
+Each alert shows the priority, the ticket number, a short summary and a link to the ticket.
+
+> **Key concept:** An alert should mean that action is needed. The priority check keeps routine requests out of the channel.
+
+### 5. Urgent Issue Form in Slack
+
+The form asks for a summary and a description, creates a High priority ticket in Jira, and privately confirms it to the employee who sent it. The form is only for urgent issues, so every ticket it creates triggers an alert.
 
 ---
 
@@ -106,14 +113,45 @@ The second one was not planned. A test user's profile had my own email as the pr
 | 4 | The flow creates the channel when it doesn't exist | Pass |
 | 5 | Execution history shows a clean run | Pass |
 | 6 | Removing a user from the Okta group removes them from the channel | Pass |
+| 7 | A High priority ticket sends a Slack alert | Pass |
+| 8 | A Low priority ticket doesn't send an alert | Pass |
+| 9 | A request without a valid Jira signature is rejected | Pass |
+| 10 | The Slack form creates a Jira ticket and alerts `it-support` | Pass |
 
-| Successful run | Duration |
-|---|---|
-| Add to an existing channel | 2 seconds |
-| Create the channel, then add | 4 seconds |
-| Remove from a channel | 3 seconds |
+### Failure tests
 
-### Setup
+| Situation | Result | What it means |
+|---|---|---|
+| User has no Slack account | Flow stops with `users_not_found` | Nothing changes in Slack, and the execution history shows why |
+| Okta profile has another person's email | Flow matched the wrong Slack account and stopped with `cant_invite_self` | The flow is only as accurate as the email in Okta |
+| Fake ticket sent to the Python service | Rejected with a 401 | Only Jira can trigger an alert |
+
+The wrong email was not planned. A test user's profile had my own email as the primary email, so the flow found my Slack account instead. Slack blocked it because an account can't invite itself. With a different email, the wrong person could have been added.
+
+### Employee reports an urgent issue
+
+![Urgent issue form shared in Slack](screenshots/27-slack-form-shared-in-channel.png)
+![Employee fills in the form](screenshots/28-slack-form-filled.png)
+![Ticket created in Jira](screenshots/30-jira-ticket-from-form.png)
+![Alert in it-support](screenshots/29-form-ticket-alert.png)
+
+### Jira alerts
+
+![it-support channel created by the Okta flow](screenshots/17-slack-it-support-channel.png)
+![Alert app added to the channel](screenshots/18-slack-alert-app-added.png)
+![First test message from Python](screenshots/19-slack-python-test-message.png)
+![Priority rule tested on its own](screenshots/20-python-ticket-rules-test.png)
+![Jira webhook settings](screenshots/21-jira-webhook-config.png)
+![High priority alert](screenshots/22-slack-high-priority-alert.png)
+![Log shows one alert sent and one skipped](screenshots/23-script-log-alert-vs-no-alert.png)
+![Fake ticket rejected](screenshots/24-fake-ticket-rejected.png)
+
+### Slack form setup
+
+![Jira step in Workflow Builder](screenshots/25-workflow-builder-jira-step.png)
+![Published workflow](screenshots/26-workflow-builder-published.png)
+
+### Okta setup
 
 ![Slack workspace and channels](screenshots/01-slack-workspace-channels.png)
 ![Slack connection in Okta Workflows](screenshots/02-okta-slack-connection.png)
@@ -125,21 +163,10 @@ The second one was not planned. A test user's profile had my own email as the pr
 ![Trigger card](screenshots/06-workflow-trigger.png)
 ![Group name check](screenshots/07-workflow-group-filter.png)
 ![Complete add flow](screenshots/08-workflow-create-or-add.png)
-
-### Existing channel
-
 ![eng-team before](screenshots/03-slack-eng-team-before.png)
 ![eng-team after](screenshots/09-slack-eng-team-after.png)
-
-### Missing channel
-
 ![marketing-team created by the flow](screenshots/10-slack-marketing-team-created.png)
 ![Successful run in the execution history](screenshots/11-execution-history-success.png)
-
-### Failure tests
-
-![Wrong email matched the wrong account](screenshots/12-execution-history-wrong-email-match.png)
-![User not found in Slack](screenshots/13-execution-history-user-not-in-slack.png)
 
 ### Remove flow
 
@@ -147,26 +174,34 @@ The second one was not planned. A test user's profile had my own email as the pr
 ![User removed from eng-team](screenshots/15-slack-eng-team-removed.png)
 ![Successful removal run](screenshots/16-execution-history-removal-success.png)
 
+### Okta failure tests
+
+![Wrong email matched the wrong account](screenshots/12-execution-history-wrong-email-match.png)
+![User not found in Slack](screenshots/13-execution-history-user-not-in-slack.png)
+
 ---
 
 ## Security Decisions
 
 - **Limited scope:** the `slack-` prefix keeps the flows away from every other Okta group
-- **Match on primary email:** the flow reads the email from the Okta profile, because a username isn't always the same as the email
 - **Removal is included:** access is taken away through the same group that granted it
-- **Removal never creates anything:** a missing channel ends the flow
-- **Public channels only:** private channels were left out to keep the scope small
-- **Traceable changes:** each run is recorded in the execution history, and new channels carry a description saying they were created by automation
+- **Signed requests only:** Jira signs each ticket with a shared secret, and the service rejects anything that doesn't match
+- **Secrets stay out of the code:** the Slack webhook address and the Jira secret are stored as encrypted Codespaces secrets
+- **Least privilege for alerts:** the Slack alert app can only post to one channel. It can't read messages.
+- **Safe ticket text:** special characters in the summary are escaped, so a ticket can't tag the whole channel
+- **Public address closed after testing:** the service was reachable from the internet only while it was being tested
 
 ---
 
 ## Known Limits and Next Steps
 
-- **Service account:** the Slack connection uses my own account, so Slack shows the changes under my name. Production should use a dedicated service account.
-- **Failure alerts:** a failed run appears in the execution history, but nobody is notified. An alert to the support team is the first thing I would add.
-- **Slack account required:** the flow doesn't create Slack accounts.
+- **Hosting:** the Python service ran in GitHub Codespaces for testing. Production needs an always-on host with monitoring.
+- **Missed alerts:** if Slack is down, the failure appears in the log but the alert isn't sent again. A retry is the first thing I would add.
+- **New tickets only:** a ticket that is raised to High later doesn't send an alert.
+- **Reporter name:** tickets from the form show my account as the reporter. Production should record the employee who sent the form.
+- **Broad Jira access:** Slack's Jira connection asks for permission to manage Jira settings, which is more than a form needs. A Jira admin should review it before production use.
+- **Service account:** the Okta and Jira connections use my own account. Production should use dedicated service accounts.
 - **Email quality:** a check that the Okta name matches the Slack name would catch a wrong email before anyone is added.
-- **Saved run data:** saving data helps with testing and auditing, but it stores user details. Retention should be agreed on before production.
 
 See [RUNBOOK.md](RUNBOOK.md) for support steps.
 
@@ -174,11 +209,12 @@ See [RUNBOOK.md](RUNBOOK.md) for support steps.
 
 ## Key Skills
 
-- Okta Workflows: event triggers, text functions, branching, connector cards and execution history
-- Slack connector: user lookup, channel search, channel creation, invites and removals
+- Okta Workflows: event triggers, text functions, branching and execution history
+- Jira webhooks and signature checks
+- Python: receiving webhooks, filtering tickets and posting to Slack
+- Slack Workflow Builder, app permissions and incoming webhooks
 - Group-based access for joiners, movers and leavers
-- Failure testing and root-cause analysis
-- Support documentation
+- Failure testing, root-cause analysis and support documentation
 
 ---
 
@@ -188,13 +224,16 @@ See [RUNBOOK.md](RUNBOOK.md) for support steps.
 |---|---|
 | Okta Identity Engine (preview tenant) | Users, groups and membership events |
 | Okta Workflows | Add and remove flows |
-| Slack (free plan) | Test workspace and channels |
+| Jira Cloud (free plan) | IT Support tickets and webhook |
+| Slack (Pro trial) | Test workspace, channels and Workflow Builder |
+| Python and Flask | Alert service |
+| GitHub Codespaces | Development, testing and secret storage |
 
 ---
 
 ## Real-World Relevance
 
-Onboarding, team changes and offboarding all include small access tasks that are easy to miss. This project shows how one group change in Okta can handle the Slack side in both directions, leave a record of what happened, and give support a clear place to look when it fails. The same pattern can extend to other tools that support group-based access.
+Support teams lose time in two places: small access tasks done by hand, and urgent tickets that nobody sees right away. This project handles both with tools many IT teams already use. Okta decides who is in the channel, Jira keeps the record, and Slack shows the team what needs attention now. The same pattern can be rebuilt in an integration platform such as Workato.
 
 ---
 

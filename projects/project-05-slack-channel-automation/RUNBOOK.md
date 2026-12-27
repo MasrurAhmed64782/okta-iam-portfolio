@@ -1,4 +1,4 @@
-# Runbook: Slack Channel Automation
+# Runbook: Slack Channel & Ticket Alert Automation
 
 For Tier 1 and Tier 2 support.
 
@@ -8,10 +8,12 @@ For Tier 1 and Tier 2 support.
 |---|---|---|
 | Add User to Slack Channel from Okta Group | User is added to an Okta group that starts with `slack-` | User is added to the matching channel. The channel is created if it's missing. |
 | Remove User from Slack Channel on Okta Group Removal | User is removed from that group | User is removed from the matching channel |
+| Jira Ticket Alerts | A High or Highest priority ticket is created in Jira | An alert is posted to `it-support` |
+| Report an urgent IT issue | An employee submits the form in Slack | A High priority Jira ticket is created, which then sends the alert |
 
 **Naming rule:** the channel name is the group name without `slack-`. Example: `slack-eng-team` controls `eng-team`.
 
-## How to check a request
+## How to check a channel request
 
 1. In Okta, confirm the user is in the right `slack-` group.
 2. In Slack, confirm whether the user is in the matching channel.
@@ -20,7 +22,22 @@ For Tier 1 and Tier 2 support.
 
 If there is no run at all, check that the flow is **ON** and that the group change really happened.
 
-## Common failures
+## How to check a missing alert
+
+1. Open the ticket in Jira. Confirm the priority is **High** or **Highest**. Lower priorities don't send an alert.
+2. Confirm the ticket was **created** with that priority. Raising it later doesn't send an alert.
+3. If both are correct, treat the ticket as urgent and start work on it now. Then send the alert problem to Tier 2.
+4. Tier 2: check that the alert service is running, then find the ticket number in its log.
+
+| Log message | Meaning |
+|---|---|
+| `alert sent, Slack returned 200` | Slack accepted the alert |
+| `alert sent` with any other number | Slack did not accept it. Check the Slack webhook. |
+| `no alert needed` | The priority is below High |
+| `Rejected: signature did not match` | The request didn't come from Jira, or the shared secret is different on each side |
+| Nothing for that ticket | Jira didn't reach the service. Check the webhook in Jira and that the service is running. |
+
+## Common failures: channel access
 
 | What you see | Likely cause | Fix | Who | Tested? |
 |---|---|---|---|---|
@@ -37,8 +54,10 @@ If there is no run at all, check that the flow is **ON** and that the group chan
 - The wrong person was added to a channel
 - Several runs fail in a row
 - The flow or the Slack connection needs to change
+- An urgent ticket didn't send an alert
+- The log shows repeated rejected requests
 
-Include the user, the group, the time of the run, the failed card and the error message.
+For channel access, include the user, the group, the time of the run, the failed card and the error message. For alerts, include the ticket number, its priority and the time it was created.
 
 ## Making a change
 
