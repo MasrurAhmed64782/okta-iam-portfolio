@@ -15,7 +15,8 @@ okta-iam-portfolio/
 │   ├── project-02-sso-mfa-scim/           # SSO, MFA & SCIM provisioning
 │   ├── project-03-secure-it-ticket-assistant/  # AI agent access control & Workflows reminders
 │   ├── project-04-access-removal-verifier/     # Access removal verification across Okta & Entra ID
-│   └── project-05-slack-channel-automation/    # Slack channel access and urgent Jira ticket alerts
+│   ├── project-05-slack-channel-automation/    # Slack channel access and urgent Jira ticket alerts
+│   └── project-06-it-service-desk-automation/  # Slack service desk with approvals, Jira records & Okta access
 ├── labs/                                   # Standalone lab exercises
 └── assets/                                 # Diagrams, supporting files
 ```
@@ -31,6 +32,7 @@ okta-iam-portfolio/
 | 03 | [Secure IT Ticket and Access Request Assistant](projects/project-03-secure-it-ticket-assistant/) | Okta for AI Agents, Cross App Access (XAA), OAuth 2.0, Okta Workflows |
 | 04 | [Access Removal Verifier](projects/project-04-access-removal-verifier/) | Okta Workflows, Group Rules, Entra ID Nested Groups, Microsoft Graph |
 | 05 | [Slack Channel & Ticket Alert Automation](projects/project-05-slack-channel-automation/) | Okta Workflows, Jira Webhooks, Python, Slack Workflow Builder, Failure Testing |
+| 06 | [IT Service Desk Automation](projects/project-06-it-service-desk-automation/) | Slack, Jira, Okta Custom Admin Roles, Approval Controls, Acceptance Testing |
 
 ---
 
