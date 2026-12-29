@@ -1,10 +1,10 @@
 # IT Service Desk Automation | Slack, Jira, Okta & Python
 
-![Platform](https://img.shields.io/badge/Platform-Okta-blue) ![Slack](https://img.shields.io/badge/Integration-Slack-4A154B) ![Jira](https://img.shields.io/badge/Integration-Jira-0052CC) ![Python](https://img.shields.io/badge/Runtime-Python-3776AB) ![Status](https://img.shields.io/badge/Status-Proof%20of%20Concept%20Complete-success)
+![Platform](https://img.shields.io/badge/Platform-Okta-blue) ![Slack](https://img.shields.io/badge/Integration-Slack-4A154B) ![Jira](https://img.shields.io/badge/Integration-Jira-0052CC) ![Python](https://img.shields.io/badge/Runtime-Python-3776AB)
 
 ## Overview
 
-This proof of concept runs an IT service desk from Slack. Employees ask for help in a form, Jira keeps the record, an approver makes the decision, and Okta controls access.
+This solution demonstrates how to automate IT service desk tickets and Slack channel creation using Slack, Jira, Okta and Python. Employees submit a form in Slack, Jira keeps the record.
 
 - **Slack channel requests:** an employee asks, an approver decides, and the channel is created with the right people in it
 - **Application access:** an approved request adds the employee to an Okta group, and the group gives them the app
@@ -254,12 +254,11 @@ See [RUNBOOK.md](RUNBOOK.md) for support steps.
 
 | Tool | Purpose |
 |---|---|
-| Slack (Pro trial) | Forms, private IT channels and bot |
-| Jira Cloud (free plan) | Tickets, workflow and history |
-| Okta Identity Engine (preview tenant) | User status, group access, SAML app and system log |
+| Slack | Forms, private IT channels and bot |
+| Jira Cloud | Tickets, workflow and history |
+| Okta Identity Engine | User status, group access, SAML app and system log |
 | Python | Worker and automated tests |
-| GitHub Codespaces | Runtime for the proof of concept |
-
+| GitHub Codespaces | Runtime for development and testing |
 ---
 
 ## Real-World Relevance
